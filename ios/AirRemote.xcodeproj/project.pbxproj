@@ -1,0 +1,332 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		00C213920AC08D7CDC2468D7 /* DrawingModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DFA0622433CF158D24E6C87 /* DrawingModeView.swift */; };
+		205FE8BD370C96BC72BA3020 /* WidgetEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04989546019C7D0C7CB05BB8 /* WidgetEditorSheet.swift */; };
+		5612801B3DF0A43B83D9BCFB /* MotionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E67762432AB61FE14E57E7F /* MotionController.swift */; };
+		8703D3D047C28CD5A5896C08 /* WidgetModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C4836D64AB888B9443705A2 /* WidgetModels.swift */; };
+		8E575BC23A2D806CC5331B8C /* WidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23C6D5DA6B5A5924703B680F /* WidgetViews.swift */; };
+		97242BB71D819BA06BACA61D /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D38FEF8F34A81D9423B2972E /* ContentView.swift */; };
+		A7ED1FE74DBFBC9AC91EDA36 /* AirRemoteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2758A4F705A5450623DD7AED /* AirRemoteApp.swift */; };
+		D414EDD47DBA10899E05CA33 /* HIDProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81DBF3F27059F051BA2C8EE8 /* HIDProtocol.swift */; };
+		FFFA3DC6BBFF88DC38776A7B /* BLEManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09F15148FF833AC9EB639A55 /* BLEManager.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		04989546019C7D0C7CB05BB8 /* WidgetEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetEditorSheet.swift; sourceTree = "<group>"; };
+		09F15148FF833AC9EB639A55 /* BLEManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEManager.swift; sourceTree = "<group>"; };
+		1E67762432AB61FE14E57E7F /* MotionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionController.swift; sourceTree = "<group>"; };
+		23C6D5DA6B5A5924703B680F /* WidgetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetViews.swift; sourceTree = "<group>"; };
+		2758A4F705A5450623DD7AED /* AirRemoteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirRemoteApp.swift; sourceTree = "<group>"; };
+		4C4836D64AB888B9443705A2 /* WidgetModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetModels.swift; sourceTree = "<group>"; };
+		7DFA0622433CF158D24E6C87 /* DrawingModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawingModeView.swift; sourceTree = "<group>"; };
+		81DBF3F27059F051BA2C8EE8 /* HIDProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HIDProtocol.swift; sourceTree = "<group>"; };
+		94F3EF7DFF7E3FFB8B453E08 /* AirRemote.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = AirRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D38FEF8F34A81D9423B2972E /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		F64C10FFC26F3BF72BFE00B1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		2B18B3DA30B7DFEEF64233F0 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				94F3EF7DFF7E3FFB8B453E08 /* AirRemote.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		5D67F413546CBBA4C0CEA7F8 = {
+			isa = PBXGroup;
+			children = (
+				BE33C6FFC99430205CFE65F7 /* AirRemote */,
+				2B18B3DA30B7DFEEF64233F0 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		BE33C6FFC99430205CFE65F7 /* AirRemote */ = {
+			isa = PBXGroup;
+			children = (
+				2758A4F705A5450623DD7AED /* AirRemoteApp.swift */,
+				09F15148FF833AC9EB639A55 /* BLEManager.swift */,
+				D38FEF8F34A81D9423B2972E /* ContentView.swift */,
+				7DFA0622433CF158D24E6C87 /* DrawingModeView.swift */,
+				81DBF3F27059F051BA2C8EE8 /* HIDProtocol.swift */,
+				F64C10FFC26F3BF72BFE00B1 /* Info.plist */,
+				1E67762432AB61FE14E57E7F /* MotionController.swift */,
+				04989546019C7D0C7CB05BB8 /* WidgetEditorSheet.swift */,
+				4C4836D64AB888B9443705A2 /* WidgetModels.swift */,
+				23C6D5DA6B5A5924703B680F /* WidgetViews.swift */,
+			);
+			path = AirRemote;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		033320517D712DF450313E5D /* AirRemote */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4D1D2A97208BAE3C7F5D5010 /* Build configuration list for PBXNativeTarget "AirRemote" */;
+			buildPhases = (
+				9A0AD3440D5D61A4262EB440 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AirRemote;
+			packageProductDependencies = (
+			);
+			productName = AirRemote;
+			productReference = 94F3EF7DFF7E3FFB8B453E08 /* AirRemote.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		65057A4ABF92E8BF9241BB55 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					033320517D712DF450313E5D = {
+						DevelopmentTeam = UVB62X4VVB;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 2265962E12142A5DCEDC08AE /* Build configuration list for PBXProject "AirRemote" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 5D67F413546CBBA4C0CEA7F8;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 2B18B3DA30B7DFEEF64233F0 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				033320517D712DF450313E5D /* AirRemote */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		9A0AD3440D5D61A4262EB440 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A7ED1FE74DBFBC9AC91EDA36 /* AirRemoteApp.swift in Sources */,
+				FFFA3DC6BBFF88DC38776A7B /* BLEManager.swift in Sources */,
+				97242BB71D819BA06BACA61D /* ContentView.swift in Sources */,
+				00C213920AC08D7CDC2468D7 /* DrawingModeView.swift in Sources */,
+				D414EDD47DBA10899E05CA33 /* HIDProtocol.swift in Sources */,
+				5612801B3DF0A43B83D9BCFB /* MotionController.swift in Sources */,
+				205FE8BD370C96BC72BA3020 /* WidgetEditorSheet.swift in Sources */,
+				8703D3D047C28CD5A5896C08 /* WidgetModels.swift in Sources */,
+				8E575BC23A2D806CC5331B8C /* WidgetViews.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		4FC38B074AB7AB4FA0DAF345 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = UVB62X4VVB;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AirRemote/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.airremote.ios;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B13B1D61CF7339DEFDDC5890 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = UVB62X4VVB;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AirRemote/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.airremote.ios;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		CA11F7D07C8143D0038872E7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		ED9D250B0BFD350764884FB7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2265962E12142A5DCEDC08AE /* Build configuration list for PBXProject "AirRemote" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ED9D250B0BFD350764884FB7 /* Debug */,
+				CA11F7D07C8143D0038872E7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		4D1D2A97208BAE3C7F5D5010 /* Build configuration list for PBXNativeTarget "AirRemote" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4FC38B074AB7AB4FA0DAF345 /* Debug */,
+				B13B1D61CF7339DEFDDC5890 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 65057A4ABF92E8BF9241BB55 /* Project object */;
+}

@@ -1,0 +1,25 @@
+name: AirRemote
+options:
+  bundleIdPrefix: com.airremote
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "15.0"
+
+targets:
+  AirRemote:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: AirRemote
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.airremote.ios
+        DEVELOPMENT_TEAM: UVB62X4VVB
+        INFOPLIST_FILE: AirRemote/Info.plist
+        SWIFT_VERSION: "5.9"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
