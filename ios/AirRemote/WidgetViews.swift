@@ -10,6 +10,9 @@ struct RemoteWidgetCard: View {
     @ObservedObject var motion: MotionController
     @Binding var airLocked: Bool
     @Binding var isHoldingAirPad: Bool
+    @Binding var precisionLocked: Bool
+    let isPrecisionActive: Bool
+    let isVolumeTriggered: Bool
 
     let onUpdateWidget: (RemoteWidget) -> Void
     let onEditTap: () -> Void
@@ -44,6 +47,9 @@ struct RemoteWidgetCard: View {
                 motion: motion,
                 airLocked: $airLocked,
                 isHoldingAirPad: $isHoldingAirPad,
+                precisionLocked: $precisionLocked,
+                isPrecisionActive: isPrecisionActive,
+                isVolumeTriggered: isVolumeTriggered,
                 onUpdateWidget: onUpdateWidget
             )
         case .trackpad:
@@ -51,7 +57,8 @@ struct RemoteWidgetCard: View {
                 widget: widget,
                 size: size,
                 ble: ble,
-                sensitivity: motion.sensitivity
+                sensitivity: motion.sensitivity,
+                precisionMultiplier: isPrecisionActive ? motion.precisionScale : 1.0
             )
         case .drawingPad:
             DrawingPadWidgetView(
@@ -207,7 +214,7 @@ struct RemoteWidgetCard: View {
 // MARK: - 1. Unified Air Motion Super-Pad (Aim + 1-Thumb Omni-Scroll + 2-Finger Pinch + Corners + Built-in Record)
 
 private struct AirPadTouchHandlers {
-    var onSingleBegan: (CGPoint, CFTimeInterval) -> Void
+    var onSingleBegan: (CGPoint, CGSize, CFTimeInterval) -> Void
     var onSingleMoved: (CGPoint, CGPoint, CFTimeInterval) -> Void
     var onSingleEnded: (CGPoint, CGPoint, CGPoint, CFTimeInterval) -> Void
     var onSingleCancelled: () -> Void
@@ -258,7 +265,7 @@ private struct AirPadTouchSurface: UIViewRepresentable {
                 lastPoint = pt
                 lastMoveTime = now
                 smoothedVel = .zero
-                handlers?.onSingleBegan(pt, now)
+                handlers?.onSingleBegan(pt, bounds.size, now)
             } else if activeTouches.count >= 2 && !isTwoFingerSession {
                 isTwoFingerSession = true
                 twoFingerEndedNotified = false
@@ -350,14 +357,38 @@ private struct AirPadTouchSurface: UIViewRepresentable {
     }
 }
 
+private enum PadCorner: Equatable {
+    case topLeft
+    case topRight
+    case bottomLeft
+    case bottomRight
+
+    var color: Color {
+        switch self {
+        case .topLeft: return .red
+        case .topRight: return .green
+        case .bottomLeft: return .indigo
+        case .bottomRight: return .cyan
+        }
+    }
+
+    var inwardIcon: String {
+        switch self {
+        case .topLeft: return "arrow.down.right.circle.fill"
+        case .topRight: return "arrow.down.left.circle.fill"
+        case .bottomLeft: return "arrow.up.right.circle.fill"
+        case .bottomRight: return "arrow.up.left.circle.fill"
+        }
+    }
+}
+
 private enum AirPadMode: Equatable {
     case idle
     case touching
     case aiming
     case omniScroll
     case pinchZoom
-    case cornerTopLeft
-    case cornerTopRight
+    case cornerArmed(PadCorner)
 }
 
 private struct AirMotionWidgetView: View {
@@ -367,6 +398,9 @@ private struct AirMotionWidgetView: View {
     @ObservedObject var motion: MotionController
     @Binding var airLocked: Bool
     @Binding var isHoldingAirPad: Bool
+    @Binding var precisionLocked: Bool
+    let isPrecisionActive: Bool
+    let isVolumeTriggered: Bool
     let onUpdateWidget: (RemoteWidget) -> Void
 
     @AppStorage("airremote.scrollSpeed") private var scrollSpeed: Double = 1.4
@@ -375,9 +409,8 @@ private struct AirMotionWidgetView: View {
     @State private var padMode: AirPadMode = .idle
     @State private var aimEngageTimer: Timer?
     @State private var clickFlash = false
-    @State private var isPadRecording = false
-    @State private var topLeftProgress: CGFloat = 0
-    @State private var topRightProgress: CGFloat = 0
+    @State private var startedCorner: PadCorner? = nil
+    @State private var cornerProgress: CGFloat = 0
 
     // 2D Omni-Scroll state (1-thumb or 2-finger)
     @State private var scrollAccX: CGFloat = 0
@@ -406,13 +439,13 @@ private struct AirMotionWidgetView: View {
     private let heavyHaptic = UIImpactFeedbackGenerator(style: .heavy)
     private let notifyHaptic = UINotificationFeedbackGenerator()
 
-    private var active: Bool { airLocked || isHoldingAirPad }
+    private var active: Bool { airLocked || isHoldingAirPad || isVolumeTriggered }
     private var tint: Color { widget.accent.color }
     private var stepPts: CGFloat { max(5.0, 14.0 / CGFloat(max(0.4, scrollSpeed))) }
 
-    private let cornerArmRadius: CGFloat = 76
-    private let cornerAxisMin: CGFloat = 46
-    private let cornerCancelRadius: CGFloat = 58
+    private let cornerPullArmDist: CGFloat = 52
+    private let cornerPullAxisMin: CGFloat = 24
+    private let cornerPullCancelDist: CGFloat = 34
     private let quickScrollThreshold: CGFloat = 18
     private let aimingScrollThreshold: CGFloat = 34
 
@@ -420,7 +453,6 @@ private struct AirMotionWidgetView: View {
     private var enableThumbScroll: Bool { widget.effectiveEnableThumbScroll }
     private var enablePinchZoom: Bool { widget.effectiveEnablePinchZoom }
     private var pinchMode: PinchZoomMode { widget.effectivePinchZoomMode }
-    private var showRecordBar: Bool { widget.effectiveShowIntegratedRecord }
     private var showVScroll: Bool { widget.effectiveShowVerticalScroll && size.width >= 170 }
     private var showHBar: Bool { widget.effectiveShowHorizontalScroll && size.height >= 150 }
     private var showClicks: Bool { widget.effectiveShowIntegratedClicks }
@@ -429,51 +461,52 @@ private struct AirMotionWidgetView: View {
     private let hBarHeight: CGFloat = 48
 
     private var padAccentColor: Color {
-        if isPadRecording { return .orange }
         switch padMode {
         case .omniScroll: return .orange
         case .pinchZoom: return .purple
-        case .cornerTopLeft: return .red
-        case .cornerTopRight: return .green
-        default: return tint
+        case .cornerArmed(let corner): return corner.color
+        default:
+            return isPrecisionActive ? .yellow : tint
         }
     }
 
     var body: some View {
         let aimWidth = showVScroll ? max(80, size.width - vRailWidth - 6) : size.width
         let aimHeight = showHBar ? max(80, size.height - hBarHeight - 6) : size.height
-        let showInPadRecord = showRecordBar && aimHeight >= 155 && aimWidth >= 145
-        let reticleDiameter = max(30, min(68, min(aimWidth, aimHeight) * (showInPadRecord ? 0.28 : 0.34)))
-        let isSpecialMode = (padMode == .omniScroll || padMode == .pinchZoom || padMode == .cornerTopLeft || padMode == .cornerTopRight)
+        let reticleDiameter = max(32, min(72, min(aimWidth, aimHeight) * 0.34))
+        let isSpecialMode: Bool = {
+            switch padMode {
+            case .omniScroll, .pinchZoom, .cornerArmed: return true
+            default: return false
+            }
+        }()
 
         VStack(spacing: 6) {
             HStack(spacing: 6) {
-                // Main Hold-to-Aim / Omni-Scroll / 2-Finger Pinch / Corner Flicks / Built-in Record Zone
+                // Main Hold-to-Aim / Omni-Scroll / 2-Finger Pinch / Corner Flicks Zone
                 ZStack {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .fill(
                             clickFlash
                                 ? tint.opacity(0.28)
-                                : (isPadRecording
-                                    ? Color.orange.opacity(0.16)
-                                    : (isSpecialMode
-                                        ? padAccentColor.opacity(0.20)
-                                        : (active ? tint.opacity(0.16) : Color.white.opacity(0.06))))
+                                : (isSpecialMode
+                                    ? padAccentColor.opacity(0.20)
+                                    : (active ? padAccentColor.opacity(0.16) : Color.white.opacity(0.06)))
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .strokeBorder(
-                                    (active || clickFlash || isSpecialMode || isPadRecording)
+                                    (active || clickFlash || isSpecialMode)
                                         ? padAccentColor.opacity(0.9)
                                         : Color.white.opacity(0.12),
-                                    lineWidth: (active || clickFlash || isSpecialMode || isPadRecording) ? 2 : 1
+                                    lineWidth: (active || clickFlash || isSpecialMode) ? 2 : 1
                                 )
                         )
 
                     // Native Multi-Touch Layer (1-finger Aim/Tap/Scroll/Corners + 2-finger Pinch/Pan)
                     AirPadTouchSurface(
                         handlers: AirPadTouchHandlers(
-                            onSingleBegan: { pt, t in handleSingleBegan(pt: pt, time: t) },
+                            onSingleBegan: { pt, bounds, t in handleSingleBegan(pt: pt, bounds: bounds, time: t) },
                             onSingleMoved: { start, cur, t in handleSingleMoved(start: start, current: cur, time: t) },
                             onSingleEnded: { start, cur, vel, t in handleSingleEnded(start: start, current: cur, velocity: vel, time: t) },
                             onSingleCancelled: { handleSingleCancelled() },
@@ -486,20 +519,13 @@ private struct AirMotionWidgetView: View {
 
                     // Center Visual (Gyro Reticle OR Active Gesture HUD)
                     VStack(spacing: 6) {
-                        if padMode == .cornerTopLeft {
-                            Image(systemName: "arrow.up.left.circle.fill")
+                        if case .cornerArmed(let corner) = padMode {
+                            Image(systemName: corner.inwardIcon)
                                 .font(.system(size: 36, weight: .bold))
-                                .foregroundStyle(.red)
-                            Text("Release for \(widget.effectiveTopLeftTitle)")
+                                .foregroundStyle(corner.color)
+                            Text("Release for \(titleForCorner(corner))")
                                 .font(.subheadline.weight(.bold))
-                                .foregroundStyle(.red)
-                        } else if padMode == .cornerTopRight {
-                            Image(systemName: "arrow.up.right.circle.fill")
-                                .font(.system(size: 36, weight: .bold))
-                                .foregroundStyle(.green)
-                            Text("Release for \(widget.effectiveTopRightTitle)")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(.green)
+                                .foregroundStyle(corner.color)
                         } else if padMode == .pinchZoom {
                             Image(systemName: pinchLastDir >= 0 ? "plus.magnifyingglass" : "minus.magnifyingglass")
                                 .font(.system(size: 34, weight: .bold))
@@ -547,13 +573,13 @@ private struct AirMotionWidgetView: View {
                         } else {
                             ZStack {
                                 Circle()
-                                    .stroke(Color.white.opacity(0.14), lineWidth: 1.5)
+                                    .stroke(isPrecisionActive ? Color.yellow.opacity(0.45) : Color.white.opacity(0.14), lineWidth: 1.5)
                                     .frame(width: reticleDiameter, height: reticleDiameter)
 
                                 Circle()
-                                    .fill(active ? tint : Color.white.opacity(0.35))
+                                    .fill(active ? (isPrecisionActive ? Color.yellow : tint) : (isPrecisionActive ? Color.yellow.opacity(0.6) : Color.white.opacity(0.35)))
                                     .frame(width: 12, height: 12)
-                                    .shadow(color: active ? tint : .clear, radius: 8)
+                                    .shadow(color: active ? (isPrecisionActive ? Color.yellow : tint) : .clear, radius: 8)
                                     .offset(
                                         x: motion.liveDelta.width * (reticleDiameter * 0.38),
                                         y: motion.liveDelta.height * (reticleDiameter * 0.38)
@@ -564,78 +590,51 @@ private struct AirMotionWidgetView: View {
                             if aimHeight >= 110 {
                                 Text(idleStatusLabel)
                                     .font(.caption2.weight(.medium))
-                                    .foregroundStyle((active || isCoasting) ? tint : .secondary)
+                                    .foregroundStyle((active || isCoasting) ? (isPrecisionActive ? .yellow : tint) : (isPrecisionActive ? .yellow.opacity(0.85) : .secondary))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                                     .padding(.horizontal, 8)
                             }
                         }
                     }
-                    .padding(.top, aimHeight >= 100 ? 10 : 0)
-                    .padding(.bottom, showInPadRecord ? 42 : 0)
+                    .padding(.top, aimHeight >= 100 ? 12 : 0)
                     .allowsHitTesting(false)
 
-                    // Subtle diagonal corner flick cues (↖ Esc, + Note ↗) with live reach progress
+                    // 4 Outer-to-Inner Diagonal Corner Quick Action Cues (↘ Esc, + Note ↙, ↗ Undo, Enter ↖)
                     if enableCornerFlicks && !isSpecialMode && aimHeight >= 130 && aimWidth >= 150 {
                         VStack {
                             HStack {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "arrow.up.left")
-                                    Text(widget.effectiveTopLeftTitle)
-                                }
-                                .font(.system(size: 9 + topLeftProgress * 3, weight: .bold, design: .rounded))
-                                .foregroundStyle(.red.opacity(0.62 + topLeftProgress * 0.38))
-                                .padding(.horizontal, topLeftProgress > 0.05 ? 7 : 0)
-                                .padding(.vertical, topLeftProgress > 0.05 ? 3 : 0)
-                                .background(
-                                    Color.red.opacity(topLeftProgress * 0.25),
-                                    in: Capsule()
-                                )
-                                .scaleEffect(1.0 + topLeftProgress * 0.16)
-                                .padding(.leading, 10)
-
+                                cornerCueBadge(.topLeft, arrow: "arrow.down.right", arrowFirst: true)
                                 Spacer()
-
-                                HStack(spacing: 3) {
-                                    Text(widget.effectiveTopRightTitle)
-                                    Image(systemName: "arrow.up.right")
-                                }
-                                .font(.system(size: 9 + topRightProgress * 3, weight: .bold, design: .rounded))
-                                .foregroundStyle(.green.opacity(0.62 + topRightProgress * 0.38))
-                                .padding(.horizontal, topRightProgress > 0.05 ? 7 : 0)
-                                .padding(.vertical, topRightProgress > 0.05 ? 3 : 0)
-                                .background(
-                                    Color.green.opacity(topRightProgress * 0.25),
-                                    in: Capsule()
-                                )
-                                .scaleEffect(1.0 + topRightProgress * 0.16)
-                                .padding(.trailing, 10)
+                                cornerCueBadge(.topRight, arrow: "arrow.down.left", arrowFirst: false)
                             }
-                            .padding(.top, 36)
                             Spacer()
+                            HStack {
+                                cornerCueBadge(.bottomLeft, arrow: "arrow.up.right", arrowFirst: true)
+                                Spacer()
+                                cornerCueBadge(.bottomRight, arrow: "arrow.up.left", arrowFirst: false)
+                            }
                         }
+                        .padding(9)
                         .allowsHitTesting(false)
                     }
 
-                    // Top bar (Title + Air Lock) & Bottom Integrated Record Trigger
+                    // Top-center controls (Fine + Air Lock) leaving all 4 corners unobstructed for inward pulls
                     VStack {
                         if aimHeight >= 72 {
-                            HStack {
-                                if aimWidth >= 140 {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: widget.icon)
-                                            .font(.caption2.weight(.bold))
-                                        Text(widget.title)
-                                            .font(.caption2.weight(.semibold))
-                                            .lineLimit(1)
-                                    }
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.white.opacity(0.09), in: Capsule())
-                                    .foregroundStyle(.secondary)
+                            HStack(spacing: 5) {
+                                Button {
+                                    precisionLocked.toggle()
+                                    mediumHaptic.impactOccurred(intensity: 0.7)
+                                } label: {
+                                    Label("Fine", systemImage: "scope")
+                                        .font(.caption2.weight(.semibold))
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 4)
+                                        .background(isPrecisionActive ? Color.yellow : Color.white.opacity(0.12), in: Capsule())
+                                        .foregroundStyle(isPrecisionActive ? .black : .white)
                                 }
-
-                                Spacer()
+                                .buttonStyle(.plain)
 
                                 Button {
                                     airLocked.toggle()
@@ -650,27 +649,10 @@ private struct AirMotionWidgetView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
-                            .padding(8)
+                            .padding(.top, 7)
                         }
 
                         Spacer(minLength: 0)
-
-                        if showInPadRecord {
-                            IntegratedPadRecordBar(
-                                widget: widget,
-                                width: aimWidth - 16,
-                                ble: ble,
-                                isRecording: $isPadRecording,
-                                onToggleAutoEnter: {
-                                    var updated = widget
-                                    updated.recordAutoEnter = !widget.effectiveRecordAutoEnter
-                                    onUpdateWidget(updated)
-                                }
-                            )
-                            .frame(height: 42)
-                            .padding(.horizontal, 8)
-                            .padding(.bottom, 8)
-                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -708,9 +690,20 @@ private struct AirMotionWidgetView: View {
     }
 
     private var idleStatusLabel: String {
+        let finePct = Int((motion.precisionScale * 100).rounded())
         if isCoasting { return "Gliding..." }
-        if airLocked { return "Air Locked • Wave" }
-        if active { return "Moving..." }
+        if isVolumeTriggered {
+            return isPrecisionActive ? "Vol Precision (\(finePct)%) • Tap Click" : "Vol Aim • Tap to Click"
+        }
+        if airLocked {
+            return isPrecisionActive ? "Air Locked • Fine (\(finePct)%)" : "Air Locked • Wave"
+        }
+        if active {
+            return isPrecisionActive ? "Precision Aim (\(finePct)%)" : "Moving..."
+        }
+        if isPrecisionActive {
+            return "Fine Mode (\(finePct)%) • Hold to Aim"
+        }
         if enableThumbScroll && enablePinchZoom {
             return "Hold Aim • Flick Scroll • Pinch Zoom"
         } else if enableThumbScroll {
@@ -721,16 +714,95 @@ private struct AirMotionWidgetView: View {
         return "Hold to Aim • Tap to Click"
     }
 
+    // MARK: - 4 Outer-to-Inner Corner Helpers
+
+    private func cornerCueBadge(_ corner: PadCorner, arrow: String, arrowFirst: Bool) -> some View {
+        let p = (startedCorner == corner) ? cornerProgress : 0
+        let c = corner.color
+        return HStack(spacing: 3) {
+            if arrowFirst {
+                Image(systemName: arrow)
+            }
+            Text(titleForCorner(corner))
+            if !arrowFirst {
+                Image(systemName: arrow)
+            }
+        }
+        .font(.system(size: 9.5 + p * 2.5, weight: .bold, design: .rounded))
+        .foregroundStyle(c.opacity(0.68 + p * 0.32))
+        .padding(.horizontal, 6 + p * 3)
+        .padding(.vertical, 3 + p * 1.5)
+        .background(c.opacity(0.10 + p * 0.25), in: Capsule())
+        .overlay(
+            Capsule()
+                .strokeBorder(c.opacity(0.22 + p * 0.55), lineWidth: p > 0.1 ? 1.2 : 0.7)
+        )
+        .scaleEffect(1.0 + p * 0.14)
+    }
+
+    private func titleForCorner(_ corner: PadCorner) -> String {
+        switch corner {
+        case .topLeft: return widget.effectiveTopLeftTitle
+        case .topRight: return widget.effectiveTopRightTitle
+        case .bottomLeft: return widget.effectiveBottomLeftTitle
+        case .bottomRight: return widget.effectiveBottomRightTitle
+        }
+    }
+
+    private func fireCornerAction(_ corner: PadCorner) {
+        switch corner {
+        case .topLeft:
+            ble.sendKey(modifiers: widget.effectiveTopLeftModifiers, code: widget.effectiveTopLeftKey, action: .tap)
+        case .topRight:
+            ble.sendKey(modifiers: widget.effectiveTopRightModifiers, code: widget.effectiveTopRightKey, action: .tap)
+        case .bottomLeft:
+            ble.sendKey(modifiers: widget.effectiveBottomLeftModifiers, code: widget.effectiveBottomLeftKey, action: .tap)
+        case .bottomRight:
+            ble.sendKey(modifiers: widget.effectiveBottomRightModifiers, code: widget.effectiveBottomRightKey, action: .tap)
+        }
+        notifyHaptic.notificationOccurred(.success)
+    }
+
+    private func detectCornerZone(point: CGPoint, bounds: CGSize) -> PadCorner? {
+        guard enableCornerFlicks, bounds.width >= 150, bounds.height >= 130 else { return nil }
+        let zoneW = min(78, bounds.width * 0.28)
+        let zoneH = min(78, bounds.height * 0.28)
+
+        let isLeft = point.x <= zoneW
+        let isRight = point.x >= bounds.width - zoneW
+        let isTop = point.y <= zoneH
+        let isBottom = point.y >= bounds.height - zoneH
+
+        if isTop && isLeft { return .topLeft }
+        if isTop && isRight { return .topRight }
+        if isBottom && isLeft { return .bottomLeft }
+        if isBottom && isRight { return .bottomRight }
+        return nil
+    }
+
+    private func isInwardDiagonal(corner: PadCorner, tx: CGFloat, ty: CGFloat) -> Bool {
+        let deg = atan2(ty, tx) * 180.0 / .pi
+        switch corner {
+        case .topLeft:     return deg >= 13.0 && deg <= 77.0       // ↘ toward center (+45°)
+        case .topRight:    return deg >= 103.0 && deg <= 167.0     // ↙ toward center (+135°)
+        case .bottomLeft:  return deg >= -77.0 && deg <= -13.0     // ↗ toward center (-45°)
+        case .bottomRight: return deg >= -167.0 && deg <= -103.0   // ↖ toward center (-135°)
+        }
+    }
+
     // MARK: - Single-Finger State Machine
 
-    private func handleSingleBegan(pt: CGPoint, time: CFTimeInterval) {
+    private func handleSingleBegan(pt: CGPoint, bounds: CGSize, time: CFTimeInterval) {
         stopInertia()
-        topLeftProgress = 0
-        topRightProgress = 0
+        startedCorner = detectCornerZone(point: pt, bounds: bounds)
+        cornerProgress = 0
         padMode = .touching
         aimEngageTimer?.invalidate()
-        aimEngageTimer = Timer.scheduledTimer(withTimeInterval: 0.11, repeats: false) { _ in
-            if padMode == .touching {
+
+        // Starting inside a corner delays gyro slightly so pulling inward never jitters the cursor
+        let delay: TimeInterval = (startedCorner != nil) ? 0.24 : 0.11
+        aimEngageTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in
+            if padMode == .touching && cornerProgress < 0.15 {
                 padMode = .aiming
                 isHoldingAirPad = true
                 lightHaptic.impactOccurred()
@@ -749,72 +821,38 @@ private struct AirMotionWidgetView: View {
             return
         }
 
-        // Classify angle in degrees: -90 = Up, 0 = Right, +90 = Down, ±180 = Left
-        // Tighter deliberate 32° cones around 45° diagonals so straight scrolling never misfires corners
-        let deg = atan2(ty, tx) * 180.0 / .pi
-        let inTopLeftCone = (deg >= -150.0 && deg <= -118.0)
-        let inTopRightCone = (deg >= -62.0 && deg <= -30.0)
+        // 1. Outer-to-Inner Diagonal Corner Pulls (ONLY active when touch started in one of the 4 outer corners!)
+        if let corner = startedCorner, enableCornerFlicks {
+            let inward = isInwardDiagonal(corner: corner, tx: tx, ty: ty)
+            let armedNow = inward && dist >= cornerPullArmDist && abs(tx) >= cornerPullAxisMin && abs(ty) >= cornerPullAxisMin
 
-        // 1. Diagonal Corner Flicks: deliberate long reach ↖ Top-Left (Esc) & ↗ Top-Right (+ Note ⌥C)
-        if enableCornerFlicks && (padMode == .touching || padMode == .aiming || padMode == .cornerTopLeft || padMode == .cornerTopRight) {
-            let reachedTopLeft = inTopLeftCone && dist >= cornerArmRadius && tx <= -cornerAxisMin && ty <= -cornerAxisMin
-            let reachedTopRight = inTopRightCone && dist >= cornerArmRadius && tx >= cornerAxisMin && ty <= -cornerAxisMin
-
-            if reachedTopLeft {
-                topLeftProgress = 1
-                topRightProgress = 0
-                if padMode != .cornerTopLeft {
+            if armedNow {
+                cornerProgress = 1
+                if padMode != .cornerArmed(corner) {
                     aimEngageTimer?.invalidate()
                     aimEngageTimer = nil
                     isHoldingAirPad = false
-                    padMode = .cornerTopLeft
+                    padMode = .cornerArmed(corner)
                     heavyHaptic.impactOccurred(intensity: 0.9)
                 }
                 return
-            } else if reachedTopRight {
-                topRightProgress = 1
-                topLeftProgress = 0
-                if padMode != .cornerTopRight {
-                    aimEngageTimer?.invalidate()
-                    aimEngageTimer = nil
-                    isHoldingAirPad = false
-                    padMode = .cornerTopRight
-                    heavyHaptic.impactOccurred(intensity: 0.9)
-                }
-                return
-            } else if padMode == .cornerTopLeft || padMode == .cornerTopRight {
-                // Pulled thumb back toward center -> cancel corner flick cleanly!
-                if dist < cornerCancelRadius || (!inTopLeftCone && !inTopRightCone) {
-                    padMode = .aiming
-                    isHoldingAirPad = true
-                    topLeftProgress = 0
-                    topRightProgress = 0
+            } else if padMode == .cornerArmed(corner) {
+                // Pushed back toward the corner or off-diagonal -> cancel cleanly!
+                if dist < cornerPullCancelDist || !inward {
+                    padMode = .touching
+                    cornerProgress = inward ? min(0.9, max(0, (dist - 12) / (cornerPullArmDist - 12))) : 0
                     lightHaptic.impactOccurred(intensity: 0.5)
                 }
                 return
-            } else if inTopLeftCone && dist >= 22 {
-                // Deliberately reaching toward Top-Left corner — show progress, freeze aim past 34pt, wait for full reach!
-                topLeftProgress = min(0.95, max(0, (dist - 22) / (cornerArmRadius - 22)))
-                topRightProgress = 0
-                if dist >= 34 {
-                    aimEngageTimer?.invalidate()
-                    aimEngageTimer = nil
-                    isHoldingAirPad = false
-                }
-                return
-            } else if inTopRightCone && dist >= 22 {
-                // Deliberately reaching toward Top-Right corner — show progress, freeze aim past 34pt, wait for full reach!
-                topRightProgress = min(0.95, max(0, (dist - 22) / (cornerArmRadius - 22)))
-                topLeftProgress = 0
-                if dist >= 34 {
-                    aimEngageTimer?.invalidate()
-                    aimEngageTimer = nil
-                    isHoldingAirPad = false
-                }
+            } else if inward && dist >= 12 {
+                // Actively pulling inward diagonally from this corner -> show live progress, wait for arm!
+                cornerProgress = min(0.95, max(0, (dist - 12) / (cornerPullArmDist - 12)))
+                aimEngageTimer?.invalidate()
+                aimEngageTimer = nil
+                isHoldingAirPad = false
                 return
             } else {
-                topLeftProgress = 0
-                topRightProgress = 0
+                cornerProgress = 0
             }
         }
 
@@ -825,8 +863,8 @@ private struct AirMotionWidgetView: View {
                 aimEngageTimer?.invalidate()
                 aimEngageTimer = nil
                 isHoldingAirPad = false
-                topLeftProgress = 0
-                topRightProgress = 0
+                startedCorner = nil
+                cornerProgress = 0
                 padMode = .omniScroll
                 scrollAccX = current.x
                 scrollAccY = current.y
@@ -852,8 +890,8 @@ private struct AirMotionWidgetView: View {
         padMode = .idle
         isHoldingAirPad = false
         activeScrollDir = .zero
-        topLeftProgress = 0
-        topRightProgress = 0
+        startedCorner = nil
+        cornerProgress = 0
 
         switch endedMode {
         case .touching:
@@ -874,13 +912,8 @@ private struct AirMotionWidgetView: View {
                 startInertia(vx: vx, vy: vy)
             }
 
-        case .cornerTopLeft:
-            ble.sendKey(modifiers: widget.effectiveTopLeftModifiers, code: widget.effectiveTopLeftKey, action: .tap)
-            notifyHaptic.notificationOccurred(.success)
-
-        case .cornerTopRight:
-            ble.sendKey(modifiers: widget.effectiveTopRightModifiers, code: widget.effectiveTopRightKey, action: .tap)
-            notifyHaptic.notificationOccurred(.success)
+        case .cornerArmed(let corner):
+            fireCornerAction(corner)
 
         case .aiming, .pinchZoom, .idle:
             break
@@ -891,8 +924,8 @@ private struct AirMotionWidgetView: View {
         aimEngageTimer?.invalidate()
         aimEngageTimer = nil
         isHoldingAirPad = false
-        topLeftProgress = 0
-        topRightProgress = 0
+        startedCorner = nil
+        cornerProgress = 0
         if padMode != .pinchZoom {
             padMode = .idle
         }
@@ -1093,8 +1126,8 @@ private struct AirMotionWidgetView: View {
         padMode = .idle
         isHoldingAirPad = false
         activeScrollDir = .zero
-        topLeftProgress = 0
-        topRightProgress = 0
+        startedCorner = nil
+        cornerProgress = 0
     }
 }
 
@@ -1654,8 +1687,11 @@ private struct TrackpadWidgetView: View {
     let size: CGSize
     @ObservedObject var ble: BLEManager
     let sensitivity: Double
+    let precisionMultiplier: Double
 
     @State private var lastLoc: CGPoint?
+    @State private var residualX: CGFloat = 0
+    @State private var residualY: CGFloat = 0
     @State private var dragging = false
     private let lightHaptic = UIImpactFeedbackGenerator(style: .light)
     private var tint: Color { widget.accent.color }
@@ -1695,9 +1731,16 @@ private struct TrackpadWidgetView: View {
                 .onChanged { value in
                     dragging = true
                     if let prev = lastLoc {
-                        let gain = CGFloat(sensitivity) / 9.0
-                        let dx = Int(((value.location.x - prev.x) * gain).rounded())
-                        let dy = Int(((value.location.y - prev.y) * gain).rounded())
+                        let gain = (CGFloat(sensitivity) / 9.0) * CGFloat(precisionMultiplier)
+                        residualX += (value.location.x - prev.x) * gain
+                        residualY += (value.location.y - prev.y) * gain
+
+                        let dx = Int(residualX.rounded(.towardZero))
+                        let dy = Int(residualY.rounded(.towardZero))
+
+                        residualX -= CGFloat(dx)
+                        residualY -= CGFloat(dy)
+
                         if dx != 0 || dy != 0 {
                             ble.sendMouseMove(dx: dx, dy: dy)
                         }
@@ -1707,6 +1750,8 @@ private struct TrackpadWidgetView: View {
                 .onEnded { _ in
                     dragging = false
                     lastLoc = nil
+                    residualX = 0
+                    residualY = 0
                 }
         )
         .simultaneousGesture(

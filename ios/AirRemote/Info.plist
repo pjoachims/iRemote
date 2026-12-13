@@ -24,6 +24,8 @@
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>AirRemote connects to your ESP32-S3 USB bridge over Bluetooth Low Energy to control your desktop mouse and keyboard.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>AirRemote runs a minimal background camera session only when Volume-Button Trigger is enabled so iOS sends hardware Volume Up/Down hold events for cursor aiming.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

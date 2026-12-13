@@ -301,6 +301,12 @@ struct RemoteWidget: Identifiable, Codable, Equatable {
     var topRightTitle: String? = nil
     var topRightModifiers: HIDModifier? = nil
     var topRightKey: HIDKeyCode? = nil
+    var bottomLeftTitle: String? = nil
+    var bottomLeftModifiers: HIDModifier? = nil
+    var bottomLeftKey: HIDKeyCode? = nil
+    var bottomRightTitle: String? = nil
+    var bottomRightModifiers: HIDModifier? = nil
+    var bottomRightKey: HIDKeyCode? = nil
 
     var effectiveDrawDelay: Double { drawDelay ?? 1.5 }
     var effectiveDrawScale: Double { drawScale ?? 1.6 }
@@ -309,7 +315,7 @@ struct RemoteWidget: Identifiable, Codable, Equatable {
     var effectiveEnableThumbScroll: Bool { enableThumbScroll ?? true }
     var effectiveEnablePinchZoom: Bool { enablePinchZoom ?? true }
     var effectivePinchZoomMode: PinchZoomMode { pinchZoomMode ?? .cmdPlusMinus }
-    var effectiveShowIntegratedRecord: Bool { showIntegratedRecord ?? true }
+    var effectiveShowIntegratedRecord: Bool { showIntegratedRecord ?? false }
     var effectiveRecordModifiers: HIDModifier { recordModifiers ?? [.alt] }
     var effectiveRecordKey: HIDKeyCode { recordKey ?? .space }
     var effectiveRecordAutoEnter: Bool { recordAutoEnter ?? true }
@@ -324,6 +330,12 @@ struct RemoteWidget: Identifiable, Codable, Equatable {
     var effectiveTopRightTitle: String { topRightTitle ?? "+ Note" }
     var effectiveTopRightModifiers: HIDModifier { topRightModifiers ?? [.alt] }
     var effectiveTopRightKey: HIDKeyCode { topRightKey ?? .c }
+    var effectiveBottomLeftTitle: String { bottomLeftTitle ?? "Undo" }
+    var effectiveBottomLeftModifiers: HIDModifier { bottomLeftModifiers ?? [.gui] }
+    var effectiveBottomLeftKey: HIDKeyCode { bottomLeftKey ?? .z }
+    var effectiveBottomRightTitle: String { bottomRightTitle ?? "Enter" }
+    var effectiveBottomRightModifiers: HIDModifier { bottomRightModifiers ?? [] }
+    var effectiveBottomRightKey: HIDKeyCode { bottomRightKey ?? .enter }
 
     var rect: GridRect {
         get { GridRect(col: col, row: row, colSpan: colSpan, rowSpan: rowSpan) }

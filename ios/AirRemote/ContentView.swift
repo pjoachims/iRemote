@@ -11,10 +11,12 @@ struct ContentView: View {
     @StateObject private var ble = BLEManager()
     @StateObject private var motion = MotionController()
     @StateObject private var store = DeckStore()
+    @StateObject private var volumeTrigger = VolumeTriggerController()
 
     @State private var isEditing = false
     @State private var airLocked = false
     @State private var isHoldingAirPad = false
+    @State private var precisionLocked = false
 
     // Spatial grid edit-mode gestures
     @State private var paintRect: GridRect?
@@ -25,8 +27,7 @@ struct ContentView: View {
     @State private var showDrawMode = false
     @State private var showDeckManager = false
     @State private var showSettings = false
-    @State private var showTypeSheet = false
-    @State private var textToType = ""
+    @State private var showLiveKeyboard = false
     @State private var topRailShowsModifiers = false
     @AppStorage("airremote.scrollSpeed") private var scrollSpeed: Double = 1.4
     @AppStorage("airremote.invertScroll") private var invertScroll: Bool = false
@@ -38,18 +39,40 @@ struct ContentView: View {
 
     private let cellInset: CGFloat = 4
 
+    private var isVolumeTriggered: Bool {
+        volumeTrigger.isVolumeAimHeld || volumeTrigger.isVolumePrecisionHeld
+    }
+
+    private var precisionActive: Bool {
+        precisionLocked || volumeTrigger.isVolumePrecisionHeld
+    }
+
     private var motionShouldRun: Bool {
-        !isEditing && !showDrawMode && (airLocked || isHoldingAirPad)
+        !isEditing && !showDrawMode && (airLocked || isHoldingAirPad || isVolumeTriggered)
     }
 
     var body: some View {
         ZStack {
+            // Full-opacity camera preview layer tucked behind the opaque background so iOS 17.2+
+            // routes hardware Volume Up/Down hold events reliably when Volume-Button Trigger is ON.
+            if volumeTrigger.isEnabled {
+                VolumeCapturePreviewLayerView(session: volumeTrigger.captureSession)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
+
             LinearGradient(
                 colors: [Color(red: 0.06, green: 0.07, blue: 0.11), Color(red: 0.02, green: 0.03, blue: 0.05)],
                 startPoint: .top,
                 endPoint: .bottom
             )
             .ignoresSafeArea()
+
+            // Native live iOS keyboard bridge (streams every keystroke/backspace/return directly to desktop)
+            LiveKeyboardBridge(isActive: $showLiveKeyboard, ble: ble)
+                .frame(width: 1, height: 1)
+                .opacity(0.01)
+                .allowsHitTesting(false)
 
             VStack(spacing: 8) {
                 headerBar
@@ -65,18 +88,24 @@ struct ContentView: View {
                     .padding(.bottom, 8)
             }
             .padding(.top, 4)
+            .ignoresSafeArea(.keyboard)
         }
         .preferredColorScheme(.dark)
+        .volumeButtonCaptureTrigger(controller: volumeTrigger)
         .onAppear {
             motion.onDelta = { dx, dy in
                 ble.sendMouseMove(dx: dx, dy: dy)
             }
+            motion.isPrecisionMode = precisionActive
+            volumeTrigger.isAppActive = (scenePhase == .active)
+            volumeTrigger.syncSessionState()
             lightHaptic.prepare()
             mediumHaptic.prepare()
             selectHaptic.prepare()
             notifyHaptic.prepare()
         }
         .onChange(of: scenePhase) { phase in
+            volumeTrigger.isAppActive = (phase == .active)
             if phase != .active {
                 ble.clearModifiers()
             }
@@ -84,10 +113,15 @@ struct ContentView: View {
         .onChange(of: motionShouldRun) { active in
             motion.isActive = active
         }
+        .onChange(of: precisionActive) { fine in
+            motion.isPrecisionMode = fine
+        }
         .onChange(of: isEditing) { editing in
             if editing {
+                showLiveKeyboard = false
                 airLocked = false
                 isHoldingAirPad = false
+                volumeTrigger.clearHeldButtons()
             } else {
                 paintRect = nil
                 activeEditPreview = nil
@@ -133,9 +167,6 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showSettings) {
             settingsSheet
-        }
-        .sheet(isPresented: $showTypeSheet) {
-            typeTextSheet
         }
     }
 
@@ -187,6 +218,7 @@ struct ContentView: View {
             .buttonStyle(.plain)
 
             Button {
+                showLiveKeyboard = false
                 showDrawMode = true
                 mediumHaptic.impactOccurred()
             } label: {
@@ -199,17 +231,19 @@ struct ContentView: View {
             .buttonStyle(.plain)
 
             Button {
-                showTypeSheet = true
+                showLiveKeyboard.toggle()
                 lightHaptic.impactOccurred()
             } label: {
-                Image(systemName: "keyboard")
+                Image(systemName: showLiveKeyboard ? "keyboard.chevron.compact.down" : "keyboard")
                     .font(.system(size: 14, weight: .semibold))
                     .frame(width: 32, height: 32)
-                    .background(.white.opacity(0.08), in: Circle())
+                    .background(showLiveKeyboard ? Color.cyan : Color.white.opacity(0.08), in: Circle())
+                    .foregroundStyle(showLiveKeyboard ? .black : .white)
             }
             .buttonStyle(.plain)
 
             Button {
+                showLiveKeyboard = false
                 showSettings = true
                 lightHaptic.impactOccurred()
             } label: {
@@ -475,6 +509,9 @@ struct ContentView: View {
                         motion: motion,
                         airLocked: $airLocked,
                         isHoldingAirPad: $isHoldingAirPad,
+                        precisionLocked: $precisionLocked,
+                        isPrecisionActive: precisionActive,
+                        isVolumeTriggered: isVolumeTriggered,
                         onUpdateWidget: { updated in
                             store.updateWidget(updated)
                         },
@@ -661,7 +698,48 @@ struct ContentView: View {
     private var settingsSheet: some View {
         NavigationStack {
             Form {
-                Section("Air Mouse Tuning") {
+                Section {
+                    Toggle("Volume-Button Trigger", isOn: $volumeTrigger.isEnabled)
+                        .disabled(!VolumeTriggerController.isSupportedOnDevice)
+
+                    if volumeTrigger.isEnabled {
+                        Toggle("Swap Vol Up / Vol Down", isOn: $volumeTrigger.swapButtons)
+                    }
+
+                    HStack {
+                        Text("Trigger Status")
+                        Spacer()
+                        Text(volumeTrigger.statusText)
+                            .font(.caption)
+                            .foregroundStyle(volumeTrigger.sessionRunning ? .green : .secondary)
+                    }
+
+                    if volumeTrigger.isEnabled {
+                        HStack {
+                            Text("Last Button Event")
+                            Spacer()
+                            Text(volumeTrigger.lastEventDebug)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.cyan)
+                        }
+                    }
+
+                    if volumeTrigger.permissionDenied {
+                        Button("Open iOS Settings for Camera Access") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Hardware Trigger (iOS 17.2+)")
+                } footer: {
+                    let aimBtn = volumeTrigger.swapButtons ? "Volume Up" : "Volume Down"
+                    let fineBtn = volumeTrigger.swapButtons ? "Volume Down" : "Volume Up"
+                    Text("Hold \(aimBtn) to aim (leaves thumb free to tap-click). Hold \(fineBtn) for \(Int((motion.precisionScale * 100).rounded()))% precision aim. Runs an idle camera session (green dot visible) so iOS reports button holds without changing system volume.")
+                }
+
+                Section {
                     VStack(alignment: .leading) {
                         HStack {
                             Text("Sensitivity")
@@ -670,22 +748,69 @@ struct ContentView: View {
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
-                        Slider(value: $motion.sensitivity, in: 4...32, step: 0.5)
+                        Slider(value: $motion.sensitivity, in: 4...36, step: 0.5)
+                    }
+
+                    Toggle("1€ Anti-Tremor Smoothing", isOn: $motion.smoothingEnabled)
+
+                    if motion.smoothingEnabled {
+                        VStack(alignment: .leading) {
+                            HStack {
+                                Text("Smoothing Strength")
+                                Spacer()
+                                Text("\(Int((motion.smoothingStrength * 100).rounded()))%")
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                            Slider(value: $motion.smoothingStrength, in: 0.0...1.0, step: 0.05)
+                        }
                     }
 
                     VStack(alignment: .leading) {
                         HStack {
-                            Text("Deadzone")
+                            Text("Soft Deadzone")
                             Spacer()
-                            Text(String(format: "%.3f", motion.deadzone))
+                            Text(String(format: "%.3f rad/s", motion.deadzone))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
-                        Slider(value: $motion.deadzone, in: 0.0...0.15, step: 0.005)
+                        Slider(value: $motion.deadzone, in: 0.0...0.12, step: 0.005)
+                    }
+
+                    VStack(alignment: .leading) {
+                        let slowG = 1.0 - 0.72 * motion.accelerationCurve
+                        let fastG = 1.0 + 0.85 * motion.accelerationCurve
+                        HStack {
+                            Text("Speed Gain Curve")
+                            Spacer()
+                            Text(String(format: "%.2f× → %.2f×", slowG, fastG))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                        Slider(value: $motion.accelerationCurve, in: 0.0...1.0, step: 0.05)
+                    }
+
+                    VStack(alignment: .leading) {
+                        HStack {
+                            Text("Precision Mode Scale")
+                            Spacer()
+                            Text(String(format: "%.2f×", motion.precisionScale))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                        Slider(value: $motion.precisionScale, in: 0.15...0.50, step: 0.05)
                     }
 
                     Toggle("Invert Horizontal (X)", isOn: $motion.invertX)
                     Toggle("Invert Vertical (Y)", isOn: $motion.invertY)
+
+                    Button("Reset Motion Defaults") {
+                        motion.resetDefaults()
+                    }
+                } header: {
+                    Text("Air Mouse & Precision")
+                } footer: {
+                    Text("1€ smoothing removes slow hand tremor without adding lag on fast sweeps. For best precision on Mac/Windows, disable OS pointer acceleration (e.g., LinearMouse on macOS).")
                 }
 
                 Section("Scroll Rail Tuning") {
@@ -742,61 +867,243 @@ struct ContentView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .volumeButtonCaptureTrigger(controller: volumeTrigger)
     }
+}
 
-    private var typeTextSheet: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                TextField("Type text to send to desktop...", text: $textToType, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .lineLimit(3...6)
-                    .autocorrectionDisabled()
 
-                HStack(spacing: 12) {
-                    Button {
-                        ble.sendKey(code: .backspace)
-                        lightHaptic.impactOccurred()
-                    } label: {
-                        Label("Backspace", systemImage: "delete.left")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
+// MARK: - Live Native iOS Keyboard Bridge (Streams Real-Time Keystrokes Over BLE)
 
-                    Button {
-                        ble.sendKey(code: .enter)
-                        lightHaptic.impactOccurred()
-                    } label: {
-                        Label("Enter", systemImage: "return")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                }
+private struct LiveKeyboardBridge: UIViewRepresentable {
+    @Binding var isActive: Bool
+    @ObservedObject var ble: BLEManager
 
-                Button {
-                    guard !textToType.isEmpty else { return }
-                    ble.sendText(textToType)
-                    textToType = ""
-                    mediumHaptic.impactOccurred()
-                } label: {
-                    Label("Send Text", systemImage: "paperplane.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.cyan)
-                .disabled(textToType.isEmpty)
-
-                Spacer()
-            }
-            .padding()
-            .navigationTitle("Quick Type")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { showTypeSheet = false }
+    func makeUIView(context: Context) -> LiveKeyboardResponderView {
+        let view = LiveKeyboardResponderView()
+        view.ble = ble
+        view.onDismiss = {
+            DispatchQueue.main.async {
+                if isActive {
+                    isActive = false
                 }
             }
         }
-        .presentationDetents([.medium])
+        return view
+    }
+
+    func updateUIView(_ uiView: LiveKeyboardResponderView, context: Context) {
+        uiView.ble = ble
+        uiView.onDismiss = {
+            DispatchQueue.main.async {
+                if isActive {
+                    isActive = false
+                }
+            }
+        }
+
+        if isActive && !uiView.isFirstResponder {
+            DispatchQueue.main.async {
+                uiView.becomeFirstResponder()
+            }
+        } else if !isActive && uiView.isFirstResponder {
+            DispatchQueue.main.async {
+                uiView.resignFirstResponder()
+            }
+        }
+    }
+
+    final class LiveKeyboardResponderView: UIView, UIKeyInput {
+        weak var ble: BLEManager?
+        var onDismiss: (() -> Void)?
+
+        private let lightHaptic = UIImpactFeedbackGenerator(style: .light)
+        private lazy var accessoryToolbar: UIView = makeAccessoryToolbar()
+
+        override var canBecomeFirstResponder: Bool { true }
+        override var inputAccessoryView: UIView? { accessoryToolbar }
+
+        // Always true so pressing Backspace on the iOS keyboard always sends Backspace to desktop
+        var hasText: Bool { true }
+
+        var autocorrectionType: UITextAutocorrectionType = .no
+        var autocapitalizationType: UITextAutocapitalizationType = .none
+        var spellCheckingType: UITextSpellCheckingType = .no
+        var smartQuotesType: UITextSmartQuotesType = .no
+        var smartDashesType: UITextSmartDashesType = .no
+        var keyboardAppearance: UIKeyboardAppearance = .dark
+        var returnKeyType: UIReturnKeyType = .default
+
+        func insertText(_ text: String) {
+            guard let ble else { return }
+            if text == "\n" {
+                ble.sendKey(code: .enter)
+                return
+            }
+
+            // If user latched a modifier (⌘ / ⌃ / ⌥) in top rail and typed a single character,
+            // route it as a real HID shortcut (e.g. ⌘+C, ⌘+V, ⌃+C) instead of plain text.
+            if text.count == 1, !ble.activeModifiers.isEmpty, let keyCode = Self.hidKeyCode(for: text) {
+                ble.sendKey(modifiers: [], code: keyCode, action: .tap)
+                return
+            }
+
+            ble.sendText(text)
+        }
+
+        func deleteBackward() {
+            ble?.sendKey(code: .backspace)
+        }
+
+        private func makeAccessoryToolbar() -> UIView {
+            let bar = UIView(frame: CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: 42))
+            bar.backgroundColor = UIColor(red: 0.11, green: 0.12, blue: 0.16, alpha: 0.98)
+
+            let topLine = UIView()
+            topLine.backgroundColor = UIColor.white.withAlphaComponent(0.12)
+            topLine.translatesAutoresizingMaskIntoConstraints = false
+            bar.addSubview(topLine)
+
+            let scroll = UIScrollView()
+            scroll.showsHorizontalScrollIndicator = false
+            scroll.translatesAutoresizingMaskIntoConstraints = false
+
+            let stack = UIStackView()
+            stack.axis = .horizontal
+            stack.spacing = 6
+            stack.alignment = .center
+            stack.translatesAutoresizingMaskIntoConstraints = false
+
+            let quickKeys: [(String, HIDModifier, HIDKeyCode)] = [
+                ("⌘C", [.gui], .c),
+                ("⌘V", [.gui], .v),
+                ("⌘A", [.gui], .a),
+                ("⌘Z", [.gui], .z),
+                ("Esc", [], .escape),
+                ("Tab", [], .tab),
+                ("←", [], .leftArrow),
+                ("↓", [], .downArrow),
+                ("↑", [], .upArrow),
+                ("→", [], .rightArrow)
+            ]
+
+            for item in quickKeys {
+                let btn = UIButton(type: .system)
+                var cfg = UIButton.Configuration.filled()
+                cfg.title = item.0
+                cfg.baseBackgroundColor = UIColor.white.withAlphaComponent(0.11)
+                cfg.baseForegroundColor = .white
+                cfg.cornerStyle = .medium
+                cfg.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10)
+                cfg.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+                    var out = incoming
+                    out.font = .systemFont(ofSize: 12, weight: .semibold)
+                    return out
+                }
+                btn.configuration = cfg
+                btn.addAction(UIAction { [weak self] _ in
+                    self?.ble?.sendKey(modifiers: item.1, code: item.2, action: .tap)
+                    self?.lightHaptic.impactOccurred(intensity: 0.6)
+                }, for: .touchUpInside)
+                stack.addArrangedSubview(btn)
+            }
+
+            scroll.addSubview(stack)
+
+            let doneBtn = UIButton(type: .system)
+            var doneCfg = UIButton.Configuration.filled()
+            doneCfg.title = "Done"
+            doneCfg.baseBackgroundColor = .systemCyan
+            doneCfg.baseForegroundColor = .black
+            doneCfg.cornerStyle = .capsule
+            doneCfg.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12)
+            doneCfg.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+                var out = incoming
+                out.font = .systemFont(ofSize: 12, weight: .bold)
+                return out
+            }
+            doneBtn.configuration = doneCfg
+            doneBtn.translatesAutoresizingMaskIntoConstraints = false
+            doneBtn.addAction(UIAction { [weak self] _ in
+                self?.resignFirstResponder()
+                self?.onDismiss?()
+                self?.lightHaptic.impactOccurred()
+            }, for: .touchUpInside)
+
+            bar.addSubview(scroll)
+            bar.addSubview(doneBtn)
+
+            NSLayoutConstraint.activate([
+                topLine.topAnchor.constraint(equalTo: bar.topAnchor),
+                topLine.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+                topLine.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+                topLine.heightAnchor.constraint(equalToConstant: 0.5),
+
+                doneBtn.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -8),
+                doneBtn.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+
+                scroll.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
+                scroll.trailingAnchor.constraint(equalTo: doneBtn.leadingAnchor, constant: -8),
+                scroll.topAnchor.constraint(equalTo: bar.topAnchor),
+                scroll.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+
+                stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+                stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+                stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+                stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+                stack.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
+            ])
+
+            return bar
+        }
+
+        private static func hidKeyCode(for char: String) -> HIDKeyCode? {
+            switch char.lowercased() {
+            case "a": return .a
+            case "b": return .b
+            case "c": return .c
+            case "d": return .d
+            case "e": return .e
+            case "f": return .f
+            case "g": return .g
+            case "h": return .h
+            case "i": return .i
+            case "j": return .j
+            case "k": return .k
+            case "l": return .l
+            case "m": return .m
+            case "n": return .n
+            case "o": return .o
+            case "p": return .p
+            case "q": return .q
+            case "r": return .r
+            case "s": return .s
+            case "t": return .t
+            case "u": return .u
+            case "v": return .v
+            case "w": return .w
+            case "x": return .x
+            case "y": return .y
+            case "z": return .z
+            case "0": return .num0
+            case "1": return .num1
+            case "2": return .num2
+            case "3": return .num3
+            case "4": return .num4
+            case "5": return .num5
+            case "6": return .num6
+            case "7": return .num7
+            case "8": return .num8
+            case "9": return .num9
+            case " ": return .space
+            case "-": return .minus
+            case "=": return .equal
+            case "[": return .leftBracket
+            case "]": return .rightBracket
+            case "/": return .slash
+            case "`": return .grave
+            default: return nil
+            }
+        }
     }
 }
 

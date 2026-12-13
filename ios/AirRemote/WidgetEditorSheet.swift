@@ -581,58 +581,9 @@ struct WidgetEditorSheet: View {
                 }
             }
 
-            Section("Integrated Record Trigger (Handy)") {
+            Section("4 Diagonal Corner Pulls (Outer → Center)") {
                 Toggle(
-                    "Show Record Button in Main Pad",
-                    isOn: Binding(
-                        get: { draft.effectiveShowIntegratedRecord },
-                        set: { draft.showIntegratedRecord = $0 }
-                    )
-                )
-                if draft.effectiveShowIntegratedRecord {
-                    Picker(
-                        "Record Key",
-                        selection: Binding(
-                            get: { draft.effectiveRecordKey },
-                            set: { draft.recordKey = $0 }
-                        )
-                    ) {
-                        ForEach(HIDKeyCode.allCases) { code in
-                            Text(code.displayName).tag(code)
-                        }
-                    }
-                    Toggle(
-                        "Auto-Enter Countdown",
-                        isOn: Binding(
-                            get: { draft.effectiveRecordAutoEnter },
-                            set: { draft.recordAutoEnter = $0 }
-                        )
-                    )
-                    if draft.effectiveRecordAutoEnter {
-                        VStack(alignment: .leading) {
-                            HStack {
-                                Text("Auto-Enter Delay")
-                                Spacer()
-                                Text(String(format: "%.1f s", draft.effectiveRecordAutoEnterDelay))
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                            }
-                            Slider(
-                                value: Binding(
-                                    get: { draft.effectiveRecordAutoEnterDelay },
-                                    set: { draft.recordAutoEnterDelay = $0 }
-                                ),
-                                in: 0.5...5.0,
-                                step: 0.5
-                            )
-                        }
-                    }
-                }
-            }
-
-            Section("Diagonal Corner Flicks (↖ / ↗)") {
-                Toggle(
-                    "Enable Corner Flicks",
+                    "Enable Corner Pulls",
                     isOn: Binding(
                         get: { draft.effectiveEnableCornerFlicks },
                         set: { draft.enableCornerFlicks = $0 }
@@ -640,14 +591,14 @@ struct WidgetEditorSheet: View {
                 )
                 if draft.effectiveEnableCornerFlicks {
                     TextField(
-                        "Top-Left (↖) Label",
+                        "Top-Left (↘) Label",
                         text: Binding(
                             get: { draft.effectiveTopLeftTitle },
                             set: { draft.topLeftTitle = $0 }
                         )
                     )
                     Picker(
-                        "Top-Left (↖) Key",
+                        "Top-Left (↘) Key",
                         selection: Binding(
                             get: { draft.effectiveTopLeftKey },
                             set: { draft.topLeftKey = $0 }
@@ -659,17 +610,55 @@ struct WidgetEditorSheet: View {
                     }
 
                     TextField(
-                        "Top-Right (↗) Label",
+                        "Top-Right (↙) Label",
                         text: Binding(
                             get: { draft.effectiveTopRightTitle },
                             set: { draft.topRightTitle = $0 }
                         )
                     )
                     Picker(
-                        "Top-Right (↗) Key",
+                        "Top-Right (↙) Key",
                         selection: Binding(
                             get: { draft.effectiveTopRightKey },
                             set: { draft.topRightKey = $0 }
+                        )
+                    ) {
+                        ForEach(HIDKeyCode.allCases) { code in
+                            Text(code.displayName).tag(code)
+                        }
+                    }
+
+                    TextField(
+                        "Bottom-Left (↗) Label",
+                        text: Binding(
+                            get: { draft.effectiveBottomLeftTitle },
+                            set: { draft.bottomLeftTitle = $0 }
+                        )
+                    )
+                    Picker(
+                        "Bottom-Left (↗) Key",
+                        selection: Binding(
+                            get: { draft.effectiveBottomLeftKey },
+                            set: { draft.bottomLeftKey = $0 }
+                        )
+                    ) {
+                        ForEach(HIDKeyCode.allCases) { code in
+                            Text(code.displayName).tag(code)
+                        }
+                    }
+
+                    TextField(
+                        "Bottom-Right (↖) Label",
+                        text: Binding(
+                            get: { draft.effectiveBottomRightTitle },
+                            set: { draft.bottomRightTitle = $0 }
+                        )
+                    )
+                    Picker(
+                        "Bottom-Right (↖) Key",
+                        selection: Binding(
+                            get: { draft.effectiveBottomRightKey },
+                            set: { draft.bottomRightKey = $0 }
                         )
                     ) {
                         ForEach(HIDKeyCode.allCases) { code in
