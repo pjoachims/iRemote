@@ -500,6 +500,7 @@ private struct AirMotionWidgetView: View {
 
     @State private var padMode: AirPadMode = .idle
     @State private var aimEngageTimer: Timer?
+    @State private var aimStartedTime: CFTimeInterval = 0
     @State private var clickFlashKind: MouseButtonMask? = nil
     @State private var startedCorner: PadCorner? = nil
     @State private var cornerProgress: CGFloat = 0
@@ -553,8 +554,9 @@ private struct AirMotionWidgetView: View {
     private let cornerEdgeBandMax: CGFloat = 44
     private let cornerBendInwardArmDist: CGFloat = 36
     private let cornerBendInwardCancelDist: CGFloat = 20
-    private let quickScrollThreshold: CGFloat = 18
-    private let aimingScrollThreshold: CGFloat = 34
+    private let quickScrollThreshold: CGFloat = 11
+    private let aimGraceScrollThreshold: CGFloat = 24
+    private let aimGraceWindow: CFTimeInterval = 0.35
 
     private var enableCornerFlicks: Bool { widget.effectiveEnableCornerFlicks }
     private var enableThumbScroll: Bool { widget.effectiveEnableThumbScroll }
@@ -1109,11 +1111,13 @@ private struct AirMotionWidgetView: View {
                 }
             }
         } else {
-            // Starting inside a corner delays gyro slightly so pulling inward / bending along edge never jitters cursor
-            let delay: TimeInterval = (startedCorner != nil) ? 0.30 : 0.125
+            // Starting inside a corner delays gyro slightly so pulling inward / bending along edge never jitters cursor.
+            // Center touch waits 185ms so relaxed Omni-Scroll drags catch cleanly without getting trapped in Aiming.
+            let delay: TimeInterval = (startedCorner != nil) ? 0.30 : 0.185
             aimEngageTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in
                 if padMode == .touching && cornerProgress < 0.15 && activeWaypoint == nil && edgeSlideProgress < 0.15 {
                     padMode = .aiming
+                    aimStartedTime = CACurrentMediaTime()
                     isHoldingAirPad = true
                     resetCornerState()
                     lightHaptic.impactOccurred(intensity: 0.55)
@@ -1127,8 +1131,33 @@ private struct AirMotionWidgetView: View {
         let ty = current.y - start.y
         let dist = hypot(tx, ty)
 
-        // Once locked into Aiming, Click-and-Dragging, or Push-to-Talk Corner Hold, stay locked until release!
-        if padMode == .aiming || padMode == .dragAiming || activeCornerHoldKey != nil {
+        // Click-and-Drag and Push-to-Talk Corner Hold always stay locked until release
+        if padMode == .dragAiming || activeCornerHoldKey != nil {
+            return
+        }
+
+        // Once actively Aiming: stay locked until release!
+        // Only exception: within the first 350ms before the phone has actually moved, a deliberate >= 24pt thumb drag
+        // hands off cleanly into Omni-Scroll so relaxed scroll starts never feel "stuck in aiming".
+        if padMode == .aiming {
+            let withinGrace = (time - aimStartedTime) < aimGraceWindow
+            let phoneStationary = hypot(motion.liveDelta.width, motion.liveDelta.height) < 0.18
+            if enableThumbScroll && withinGrace && phoneStationary && dist >= aimGraceScrollThreshold {
+                isHoldingAirPad = false
+                pendingDoubleTapDrag = false
+                resetCornerState()
+                padMode = .omniScroll
+                scrollAccX = current.x
+                scrollAccY = current.y
+                activeScrollDir = CGSize(width: tx, height: ty)
+                lightHaptic.impactOccurred(intensity: 0.75)
+                let step = stepPts
+                let initTicksX = Int(tx / (step * 1.4))
+                let initTicksY = Int(ty / (step * 1.4))
+                if initTicksX != 0 || initTicksY != 0 {
+                    emitOmniScroll(ticksX: initTicksX, ticksY: initTicksY, haptic: false)
+                }
+            }
             return
         }
 
