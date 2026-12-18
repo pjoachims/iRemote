@@ -196,6 +196,7 @@ struct WidgetEditorSheet: View {
     @State private var savedToLibraryFlash = false
     @State private var editingStepIndex: Int?
     @State private var showStepEditor = false
+    @State private var selectedCornerTab: Int = 2 // 0=TL, 1=TR, 2=BL, 3=BR
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -581,122 +582,172 @@ struct WidgetEditorSheet: View {
                 }
             }
 
-            Section("4 Diagonal Corner Pulls (Outer → Center)") {
+            Section("Corner Pulls & L-Bends (12 Actions)") {
                 Toggle(
-                    "Enable Corner Pulls",
+                    "Enable Corner Pulls & L-Bends",
                     isOn: Binding(
                         get: { draft.effectiveEnableCornerFlicks },
                         set: { draft.enableCornerFlicks = $0 }
                     )
                 )
                 if draft.effectiveEnableCornerFlicks {
-                    TextField(
-                        "Top-Left (↘) Label",
-                        text: Binding(
-                            get: { draft.effectiveTopLeftTitle },
-                            set: { draft.topLeftTitle = $0 }
-                        )
-                    )
-                    Picker(
-                        "Top-Left (↘) Key",
-                        selection: Binding(
-                            get: { draft.effectiveTopLeftKey },
-                            set: { draft.topLeftKey = $0 }
-                        )
-                    ) {
-                        ForEach(HIDKeyCode.allCases) { code in
-                            Text(code.displayName).tag(code)
-                        }
+                    Picker("Corner", selection: $selectedCornerTab) {
+                        Text("Top-Left").tag(0)
+                        Text("Top-Right").tag(1)
+                        Text("Bot-Left").tag(2)
+                        Text("Bot-Right").tag(3)
                     }
+                    .pickerStyle(.segmented)
 
-                    TextField(
-                        "Top-Right (↙) Label",
-                        text: Binding(
-                            get: { draft.effectiveTopRightTitle },
-                            set: { draft.topRightTitle = $0 }
-                        )
-                    )
-                    Picker(
-                        "Top-Right (↙) Key",
-                        selection: Binding(
-                            get: { draft.effectiveTopRightKey },
-                            set: { draft.topRightKey = $0 }
-                        )
-                    ) {
-                        ForEach(HIDKeyCode.allCases) { code in
-                            Text(code.displayName).tag(code)
+                    let slots: [CornerActionSlot] = {
+                        switch selectedCornerTab {
+                        case 0: return [.topLeftDiag, .topLeftHorizIn, .topLeftVertIn]
+                        case 1: return [.topRightDiag, .topRightHorizIn, .topRightVertIn]
+                        case 2: return [.bottomLeftDiag, .bottomLeftHorizIn, .bottomLeftVertIn]
+                        default: return [.bottomRightDiag, .bottomRightHorizIn, .bottomRightVertIn]
                         }
-                    }
+                    }()
 
-                    TextField(
-                        "Bottom-Left (↗) Label",
-                        text: Binding(
-                            get: { draft.effectiveBottomLeftTitle },
-                            set: { draft.bottomLeftTitle = $0 }
-                        )
-                    )
-                    Picker(
-                        "Bottom-Left (↗) Key",
-                        selection: Binding(
-                            get: { draft.effectiveBottomLeftKey },
-                            set: { draft.bottomLeftKey = $0 }
-                        )
-                    ) {
-                        ForEach(HIDKeyCode.allCases) { code in
-                            Text(code.displayName).tag(code)
-                        }
-                    }
-
-                    TextField(
-                        "Bottom-Right (↖) Label",
-                        text: Binding(
-                            get: { draft.effectiveBottomRightTitle },
-                            set: { draft.bottomRightTitle = $0 }
-                        )
-                    )
-                    Picker(
-                        "Bottom-Right (↖) Key",
-                        selection: Binding(
-                            get: { draft.effectiveBottomRightKey },
-                            set: { draft.bottomRightKey = $0 }
-                        )
-                    ) {
-                        ForEach(HIDKeyCode.allCases) { code in
-                            Text(code.displayName).tag(code)
-                        }
+                    ForEach(slots) { slot in
+                        cornerSlotEditor(slot)
                     }
                 }
             }
 
-            Section("Side & Bottom Rails") {
+            Section("Optional Side & Bottom Controls") {
                 Toggle(
-                    "Vertical Scroll Rail (right edge)",
+                    "Bottom Left / Right Click Bar",
+                    isOn: Binding(
+                        get: { draft.effectiveShowHorizontalScroll && draft.effectiveShowIntegratedClicks },
+                        set: {
+                            draft.showHorizontalScroll = $0
+                            draft.showIntegratedClicks = $0
+                        }
+                    )
+                )
+                Toggle(
+                    "Separate Vertical Scroll Rail (right edge)",
                     isOn: Binding(
                         get: { draft.effectiveShowVerticalScroll },
                         set: { draft.showVerticalScroll = $0 }
                     )
                 )
                 Toggle(
-                    "Bottom H-Scroll & Click Bar",
+                    "Separate Horizontal Scroll Rail",
                     isOn: Binding(
-                        get: { draft.effectiveShowHorizontalScroll },
-                        set: { draft.showHorizontalScroll = $0 }
+                        get: { draft.effectiveShowSeparateHScrollRail },
+                        set: { draft.showSeparateHScrollRail = $0 }
                     )
                 )
-                if draft.effectiveShowHorizontalScroll {
-                    Toggle(
-                        "Left / Right Click on Bottom Bar",
-                        isOn: Binding(
-                            get: { draft.effectiveShowIntegratedClicks },
-                            set: { draft.showIntegratedClicks = $0 }
-                        )
-                    )
-                }
             }
 
         case .trackpad, .scrollWheel:
             EmptyView()
         }
+    }
+
+    @ViewBuilder
+    private func cornerSlotEditor(_ slot: CornerActionSlot) -> some View {
+        let current = draft.cornerAction(for: slot)
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(
+                isOn: Binding(
+                    get: { draft.cornerAction(for: slot).effectiveEnabled },
+                    set: { enabled in
+                        var updated = draft.cornerAction(for: slot)
+                        updated.isEnabled = enabled
+                        if enabled && updated.title.isEmpty {
+                            updated.title = updated.keyCode.displayName
+                        }
+                        draft.setCornerAction(updated, for: slot)
+                    }
+                )
+            ) {
+                HStack(spacing: 6) {
+                    Text(slot.gestureLabel)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(current.effectiveEnabled ? .cyan : .secondary)
+                    Text(current.shortcutBadge)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if current.effectiveEnabled {
+                TextField(
+                    "Label",
+                    text: Binding(
+                        get: { draft.cornerAction(for: slot).title },
+                        set: { newTitle in
+                            var updated = draft.cornerAction(for: slot)
+                            updated.title = newTitle
+                            draft.setCornerAction(updated, for: slot)
+                        }
+                    )
+                )
+                .textFieldStyle(.roundedBorder)
+
+                HStack(spacing: 6) {
+                    cornerModToggle("⌘", flag: .gui, slot: slot)
+                    cornerModToggle("⌥", flag: .alt, slot: slot)
+                    cornerModToggle("⌃", flag: .ctrl, slot: slot)
+                    cornerModToggle("⇧", flag: .shift, slot: slot)
+
+                    Spacer()
+
+                    Picker(
+                        "Key",
+                        selection: Binding(
+                            get: { draft.cornerAction(for: slot).keyCode },
+                            set: { newKey in
+                                var updated = draft.cornerAction(for: slot)
+                                updated.keyCode = newKey
+                                draft.setCornerAction(updated, for: slot)
+                            }
+                        )
+                    ) {
+                        ForEach(HIDKeyCode.allCases) { code in
+                            Text(code.displayName).tag(code)
+                        }
+                    }
+                    .labelsHidden()
+                }
+
+                Toggle(
+                    "Hold while armed (Push-to-Talk)",
+                    isOn: Binding(
+                        get: { draft.cornerAction(for: slot).effectiveHoldWhileArmed },
+                        set: { hold in
+                            var updated = draft.cornerAction(for: slot)
+                            updated.holdWhileArmed = hold
+                            draft.setCornerAction(updated, for: slot)
+                        }
+                    )
+                )
+                .font(.caption)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func cornerModToggle(_ label: String, flag: HIDModifier, slot: CornerActionSlot) -> some View {
+        let active = draft.cornerAction(for: slot).modifiers.contains(flag)
+        return Button {
+            var updated = draft.cornerAction(for: slot)
+            if active {
+                updated.modifiers.remove(flag)
+            } else {
+                updated.modifiers.insert(flag)
+            }
+            draft.setCornerAction(updated, for: slot)
+        } label: {
+            Text(label)
+                .font(.caption.weight(.bold))
+                .frame(width: 28, height: 26)
+                .background(active ? Color.cyan : Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .foregroundStyle(active ? .black : .white)
+        }
+        .buttonStyle(.plain)
     }
 
     private var modifierPicker: some View {

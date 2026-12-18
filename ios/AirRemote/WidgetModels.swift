@@ -36,6 +36,88 @@ struct GridRect: Equatable, Hashable, Codable {
     }
 }
 
+struct CornerBendAction: Codable, Equatable {
+    var title: String
+    var modifiers: HIDModifier
+    var keyCode: HIDKeyCode
+    var holdWhileArmed: Bool? = nil
+    var isEnabled: Bool? = nil
+
+    var effectiveHoldWhileArmed: Bool { holdWhileArmed ?? false }
+    var effectiveEnabled: Bool { isEnabled ?? true }
+
+    var shortcutBadge: String {
+        guard effectiveEnabled else { return "Empty" }
+        let mods = modifiers.symbolString
+        return mods.isEmpty ? keyCode.displayName : "\(mods) \(keyCode.displayName)"
+    }
+}
+
+enum CornerActionSlot: String, CaseIterable, Identifiable, Codable {
+    // Top-Left corner
+    case topLeftDiag
+    case topLeftHorizIn     // → Top-Mid, then ↓ Center
+    case topLeftVertIn      // ↓ Left-Mid, then → Center
+
+    // Top-Right corner
+    case topRightDiag
+    case topRightHorizIn    // ← Top-Mid, then ↓ Center
+    case topRightVertIn     // ↓ Right-Mid, then ← Center
+
+    // Bottom-Left corner
+    case bottomLeftDiag
+    case bottomLeftHorizIn  // → Bottom-Mid, then ↑ Center
+    case bottomLeftVertIn   // ↑ Left-Mid, then → Center
+
+    // Bottom-Right corner
+    case bottomRightDiag
+    case bottomRightHorizIn // ← Bottom-Mid, then ↑ Center
+    case bottomRightVertIn  // ↑ Right-Mid, then ← Center
+
+    var id: String { rawValue }
+
+    var gestureLabel: String {
+        switch self {
+        case .topLeftDiag:        return "↘ Diagonal"
+        case .topLeftHorizIn:     return "→ ↓ Top-Mid Bend"
+        case .topLeftVertIn:      return "↓ → Left-Mid Bend"
+        case .topRightDiag:       return "↙ Diagonal"
+        case .topRightHorizIn:    return "← ↓ Top-Mid Bend"
+        case .topRightVertIn:     return "↓ ← Right-Mid Bend"
+        case .bottomLeftDiag:     return "↗ Diagonal"
+        case .bottomLeftHorizIn:  return "→ ↑ Bottom-Mid Bend"
+        case .bottomLeftVertIn:   return "↑ → Left-Mid Bend"
+        case .bottomRightDiag:    return "↖ Diagonal"
+        case .bottomRightHorizIn: return "← ↑ Bottom-Mid Bend"
+        case .bottomRightVertIn:  return "↑ ← Right-Mid Bend"
+        }
+    }
+
+    var defaultAction: CornerBendAction {
+        switch self {
+        // Top-Left — Revert / History
+        case .topLeftDiag:        return CornerBendAction(title: "Esc", modifiers: [], keyCode: .escape)
+        case .topLeftHorizIn:     return CornerBendAction(title: "Redo", modifiers: [.gui, .shift], keyCode: .z)
+        case .topLeftVertIn:      return CornerBendAction(title: "Undo", modifiers: [.gui], keyCode: .z)
+
+        // Top-Right — Notes & Clipboard
+        case .topRightDiag:       return CornerBendAction(title: "+ Note", modifiers: [.alt], keyCode: .c)
+        case .topRightHorizIn:    return CornerBendAction(title: "Copy", modifiers: [.gui], keyCode: .c)
+        case .topRightVertIn:     return CornerBendAction(title: "Paste", modifiers: [.gui], keyCode: .v)
+
+        // Bottom-Left — Voice & Agent Sends
+        case .bottomLeftDiag:     return CornerBendAction(title: "Dictate", modifiers: [.alt], keyCode: .space, holdWhileArmed: true)
+        case .bottomLeftHorizIn:  return CornerBendAction(title: "⌥ M", modifiers: [.alt], keyCode: .m)
+        case .bottomLeftVertIn:   return CornerBendAction(title: "⌃ Enter", modifiers: [.ctrl], keyCode: .enter)
+
+        // Bottom-Right — Confirm (edge bends intentionally empty for now)
+        case .bottomRightDiag:    return CornerBendAction(title: "Enter", modifiers: [], keyCode: .enter)
+        case .bottomRightHorizIn: return CornerBendAction(title: "", modifiers: [], keyCode: .space, isEnabled: false)
+        case .bottomRightVertIn:  return CornerBendAction(title: "", modifiers: [], keyCode: .space, isEnabled: false)
+        }
+    }
+}
+
 enum PinchZoomMode: String, CaseIterable, Identifiable, Codable {
     case cmdPlusMinus = "cmdPlusMinus"
     case ctrlScroll = "ctrlScroll"
@@ -293,6 +375,7 @@ struct RemoteWidget: Identifiable, Codable, Equatable {
     var recordAutoEnterDelay: Double? = nil
     var showVerticalScroll: Bool? = nil
     var showHorizontalScroll: Bool? = nil
+    var showSeparateHScrollRail: Bool? = nil
     var showIntegratedClicks: Bool? = nil
     var enableCornerFlicks: Bool? = nil
     var topLeftTitle: String? = nil
@@ -307,6 +390,7 @@ struct RemoteWidget: Identifiable, Codable, Equatable {
     var bottomRightTitle: String? = nil
     var bottomRightModifiers: HIDModifier? = nil
     var bottomRightKey: HIDKeyCode? = nil
+    var cornerBendActions: [String: CornerBendAction]? = nil
 
     var effectiveDrawDelay: Double { drawDelay ?? 1.5 }
     var effectiveDrawScale: Double { drawScale ?? 1.6 }
@@ -320,8 +404,9 @@ struct RemoteWidget: Identifiable, Codable, Equatable {
     var effectiveRecordKey: HIDKeyCode { recordKey ?? .space }
     var effectiveRecordAutoEnter: Bool { recordAutoEnter ?? true }
     var effectiveRecordAutoEnterDelay: Double { recordAutoEnterDelay ?? 2.5 }
-    var effectiveShowVerticalScroll: Bool { showVerticalScroll ?? true }
+    var effectiveShowVerticalScroll: Bool { showVerticalScroll ?? false }
     var effectiveShowHorizontalScroll: Bool { showHorizontalScroll ?? true }
+    var effectiveShowSeparateHScrollRail: Bool { showSeparateHScrollRail ?? false }
     var effectiveShowIntegratedClicks: Bool { showIntegratedClicks ?? true }
     var effectiveEnableCornerFlicks: Bool { enableCornerFlicks ?? true }
     var effectiveTopLeftTitle: String { topLeftTitle ?? "Esc" }
@@ -330,12 +415,57 @@ struct RemoteWidget: Identifiable, Codable, Equatable {
     var effectiveTopRightTitle: String { topRightTitle ?? "+ Note" }
     var effectiveTopRightModifiers: HIDModifier { topRightModifiers ?? [.alt] }
     var effectiveTopRightKey: HIDKeyCode { topRightKey ?? .c }
-    var effectiveBottomLeftTitle: String { bottomLeftTitle ?? "Undo" }
-    var effectiveBottomLeftModifiers: HIDModifier { bottomLeftModifiers ?? [.gui] }
-    var effectiveBottomLeftKey: HIDKeyCode { bottomLeftKey ?? .z }
+    var effectiveBottomLeftTitle: String { bottomLeftTitle ?? "Dictate" }
+    var effectiveBottomLeftModifiers: HIDModifier { bottomLeftModifiers ?? [.alt] }
+    var effectiveBottomLeftKey: HIDKeyCode { bottomLeftKey ?? .space }
     var effectiveBottomRightTitle: String { bottomRightTitle ?? "Enter" }
     var effectiveBottomRightModifiers: HIDModifier { bottomRightModifiers ?? [] }
     var effectiveBottomRightKey: HIDKeyCode { bottomRightKey ?? .enter }
+
+    func cornerAction(for slot: CornerActionSlot) -> CornerBendAction {
+        if let custom = cornerBendActions?[slot.rawValue] {
+            return custom
+        }
+        switch slot {
+        case .topLeftDiag:
+            return CornerBendAction(title: effectiveTopLeftTitle, modifiers: effectiveTopLeftModifiers, keyCode: effectiveTopLeftKey)
+        case .topRightDiag:
+            return CornerBendAction(title: effectiveTopRightTitle, modifiers: effectiveTopRightModifiers, keyCode: effectiveTopRightKey)
+        case .bottomLeftDiag:
+            let defaultHold = (bottomLeftTitle == nil && bottomLeftKey == nil)
+            return CornerBendAction(title: effectiveBottomLeftTitle, modifiers: effectiveBottomLeftModifiers, keyCode: effectiveBottomLeftKey, holdWhileArmed: defaultHold)
+        case .bottomRightDiag:
+            return CornerBendAction(title: effectiveBottomRightTitle, modifiers: effectiveBottomRightModifiers, keyCode: effectiveBottomRightKey)
+        default:
+            return slot.defaultAction
+        }
+    }
+
+    mutating func setCornerAction(_ action: CornerBendAction, for slot: CornerActionSlot) {
+        var map = cornerBendActions ?? [:]
+        map[slot.rawValue] = action
+        cornerBendActions = map
+        switch slot {
+        case .topLeftDiag:
+            topLeftTitle = action.title
+            topLeftModifiers = action.modifiers
+            topLeftKey = action.keyCode
+        case .topRightDiag:
+            topRightTitle = action.title
+            topRightModifiers = action.modifiers
+            topRightKey = action.keyCode
+        case .bottomLeftDiag:
+            bottomLeftTitle = action.title
+            bottomLeftModifiers = action.modifiers
+            bottomLeftKey = action.keyCode
+        case .bottomRightDiag:
+            bottomRightTitle = action.title
+            bottomRightModifiers = action.modifiers
+            bottomRightKey = action.keyCode
+        default:
+            break
+        }
+    }
 
     var rect: GridRect {
         get { GridRect(col: col, row: row, colSpan: colSpan, rowSpan: rowSpan) }

@@ -14,7 +14,6 @@
 		8E575BC23A2D806CC5331B8C /* WidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23C6D5DA6B5A5924703B680F /* WidgetViews.swift */; };
 		97242BB71D819BA06BACA61D /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D38FEF8F34A81D9423B2972E /* ContentView.swift */; };
 		A7ED1FE74DBFBC9AC91EDA36 /* AirRemoteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2758A4F705A5450623DD7AED /* AirRemoteApp.swift */; };
-		CE9E22E001A19FBF16A498D9 /* VolumeTriggerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8A6AC0AADF252EB1618349E /* VolumeTriggerController.swift */; };
 		D414EDD47DBA10899E05CA33 /* HIDProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81DBF3F27059F051BA2C8EE8 /* HIDProtocol.swift */; };
 		FFFA3DC6BBFF88DC38776A7B /* BLEManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09F15148FF833AC9EB639A55 /* BLEManager.swift */; };
 /* End PBXBuildFile section */
@@ -29,7 +28,6 @@
 		7DFA0622433CF158D24E6C87 /* DrawingModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawingModeView.swift; sourceTree = "<group>"; };
 		81DBF3F27059F051BA2C8EE8 /* HIDProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HIDProtocol.swift; sourceTree = "<group>"; };
 		94F3EF7DFF7E3FFB8B453E08 /* AirRemote.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = AirRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A8A6AC0AADF252EB1618349E /* VolumeTriggerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeTriggerController.swift; sourceTree = "<group>"; };
 		D38FEF8F34A81D9423B2972E /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		F64C10FFC26F3BF72BFE00B1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -61,7 +59,6 @@
 				81DBF3F27059F051BA2C8EE8 /* HIDProtocol.swift */,
 				F64C10FFC26F3BF72BFE00B1 /* Info.plist */,
 				1E67762432AB61FE14E57E7F /* MotionController.swift */,
-				A8A6AC0AADF252EB1618349E /* VolumeTriggerController.swift */,
 				04989546019C7D0C7CB05BB8 /* WidgetEditorSheet.swift */,
 				4C4836D64AB888B9443705A2 /* WidgetModels.swift */,
 				23C6D5DA6B5A5924703B680F /* WidgetViews.swift */,
@@ -134,7 +131,6 @@
 				00C213920AC08D7CDC2468D7 /* DrawingModeView.swift in Sources */,
 				D414EDD47DBA10899E05CA33 /* HIDProtocol.swift in Sources */,
 				5612801B3DF0A43B83D9BCFB /* MotionController.swift in Sources */,
-				CE9E22E001A19FBF16A498D9 /* VolumeTriggerController.swift in Sources */,
 				205FE8BD370C96BC72BA3020 /* WidgetEditorSheet.swift in Sources */,
 				8703D3D047C28CD5A5896C08 /* WidgetModels.swift in Sources */,
 				8E575BC23A2D806CC5331B8C /* WidgetViews.swift in Sources */,

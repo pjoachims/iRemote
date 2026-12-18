@@ -11,7 +11,7 @@ struct ContentView: View {
     @StateObject private var ble = BLEManager()
     @StateObject private var motion = MotionController()
     @StateObject private var store = DeckStore()
-    @StateObject private var volumeTrigger = VolumeTriggerController()
+    @StateObject private var dimmer = IdleDimController()
 
     @State private var isEditing = false
     @State private var airLocked = false
@@ -31,6 +31,9 @@ struct ContentView: View {
     @State private var topRailShowsModifiers = false
     @AppStorage("airremote.scrollSpeed") private var scrollSpeed: Double = 1.4
     @AppStorage("airremote.invertScroll") private var invertScroll: Bool = false
+    @AppStorage("airremote.oledBlack") private var oledBlack: Bool = true
+    @AppStorage("airremote.autoDimEnabled") private var autoDimEnabled: Bool = true
+    @AppStorage("airremote.autoDimDelay") private var autoDimDelay: Double = 20.0
 
     private let lightHaptic = UIImpactFeedbackGenerator(style: .light)
     private let mediumHaptic = UIImpactFeedbackGenerator(style: .medium)
@@ -39,33 +42,27 @@ struct ContentView: View {
 
     private let cellInset: CGFloat = 4
 
-    private var isVolumeTriggered: Bool {
-        volumeTrigger.isVolumeAimHeld || volumeTrigger.isVolumePrecisionHeld
-    }
-
-    private var precisionActive: Bool {
-        precisionLocked || volumeTrigger.isVolumePrecisionHeld
-    }
-
     private var motionShouldRun: Bool {
-        !isEditing && !showDrawMode && (airLocked || isHoldingAirPad || isVolumeTriggered)
+        !isEditing && !showDrawMode && (airLocked || isHoldingAirPad)
+    }
+
+    private var canAutoDimNow: Bool {
+        autoDimEnabled && scenePhase == .active && !isEditing && !showDrawMode && !showSettings && !showLiveKeyboard && !airLocked && !isHoldingAirPad
     }
 
     var body: some View {
         ZStack {
-            // Full-opacity camera preview layer tucked behind the opaque background so iOS 17.2+
-            // routes hardware Volume Up/Down hold events reliably when Volume-Button Trigger is ON.
-            if volumeTrigger.isEnabled {
-                VolumeCapturePreviewLayerView(session: volumeTrigger.captureSession)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
+            Group {
+                if oledBlack {
+                    Color.black
+                } else {
+                    LinearGradient(
+                        colors: [Color(red: 0.06, green: 0.07, blue: 0.11), Color(red: 0.02, green: 0.03, blue: 0.05)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
             }
-
-            LinearGradient(
-                colors: [Color(red: 0.06, green: 0.07, blue: 0.11), Color(red: 0.02, green: 0.03, blue: 0.05)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
             .ignoresSafeArea()
 
             // Native live iOS keyboard bridge (streams every keystroke/backspace/return directly to desktop)
@@ -89,31 +86,54 @@ struct ContentView: View {
             }
             .padding(.top, 4)
             .ignoresSafeArea(.keyboard)
+
+            // OLED Battery Saver dim veil (fades out instantly on any touch without blocking gestures)
+            if dimmer.isDimmed {
+                Color.black.opacity(0.62)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+
+            // Transparent hitTest-only activity monitor (always returns nil -> zero gesture interference!)
+            TouchActivityPassthroughView {
+                dimmer.registerActivity()
+            }
+            .ignoresSafeArea()
         }
+        .animation(.easeOut(duration: 0.16), value: dimmer.isDimmed)
         .preferredColorScheme(.dark)
-        .volumeButtonCaptureTrigger(controller: volumeTrigger)
         .onAppear {
             motion.onDelta = { dx, dy in
                 ble.sendMouseMove(dx: dx, dy: dy)
             }
-            motion.isPrecisionMode = precisionActive
-            volumeTrigger.isAppActive = (scenePhase == .active)
-            volumeTrigger.syncSessionState()
+            motion.isPrecisionMode = precisionLocked
+            dimmer.configure(enabled: canAutoDimNow, delay: autoDimDelay)
             lightHaptic.prepare()
             mediumHaptic.prepare()
             selectHaptic.prepare()
             notifyHaptic.prepare()
         }
+        .onDisappear {
+            dimmer.restoreBrightnessImmediately()
+        }
         .onChange(of: scenePhase) { phase in
-            volumeTrigger.isAppActive = (phase == .active)
             if phase != .active {
                 ble.clearModifiers()
+                dimmer.restoreBrightnessImmediately()
             }
+            dimmer.configure(enabled: canAutoDimNow, delay: autoDimDelay)
+        }
+        .onChange(of: canAutoDimNow) { allowed in
+            dimmer.configure(enabled: allowed, delay: autoDimDelay)
+        }
+        .onChange(of: autoDimDelay) { newDelay in
+            dimmer.configure(enabled: canAutoDimNow, delay: newDelay)
         }
         .onChange(of: motionShouldRun) { active in
             motion.isActive = active
         }
-        .onChange(of: precisionActive) { fine in
+        .onChange(of: precisionLocked) { fine in
             motion.isPrecisionMode = fine
         }
         .onChange(of: isEditing) { editing in
@@ -121,7 +141,6 @@ struct ContentView: View {
                 showLiveKeyboard = false
                 airLocked = false
                 isHoldingAirPad = false
-                volumeTrigger.clearHeldButtons()
             } else {
                 paintRect = nil
                 activeEditPreview = nil
@@ -510,8 +529,7 @@ struct ContentView: View {
                         airLocked: $airLocked,
                         isHoldingAirPad: $isHoldingAirPad,
                         precisionLocked: $precisionLocked,
-                        isPrecisionActive: precisionActive,
-                        isVolumeTriggered: isVolumeTriggered,
+                        isPrecisionActive: precisionLocked,
                         onUpdateWidget: { updated in
                             store.updateWidget(updated)
                         },
@@ -699,47 +717,6 @@ struct ContentView: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("Volume-Button Trigger", isOn: $volumeTrigger.isEnabled)
-                        .disabled(!VolumeTriggerController.isSupportedOnDevice)
-
-                    if volumeTrigger.isEnabled {
-                        Toggle("Swap Vol Up / Vol Down", isOn: $volumeTrigger.swapButtons)
-                    }
-
-                    HStack {
-                        Text("Trigger Status")
-                        Spacer()
-                        Text(volumeTrigger.statusText)
-                            .font(.caption)
-                            .foregroundStyle(volumeTrigger.sessionRunning ? .green : .secondary)
-                    }
-
-                    if volumeTrigger.isEnabled {
-                        HStack {
-                            Text("Last Button Event")
-                            Spacer()
-                            Text(volumeTrigger.lastEventDebug)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.cyan)
-                        }
-                    }
-
-                    if volumeTrigger.permissionDenied {
-                        Button("Open iOS Settings for Camera Access") {
-                            if let url = URL(string: UIApplication.openSettingsURLString) {
-                                UIApplication.shared.open(url)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Hardware Trigger (iOS 17.2+)")
-                } footer: {
-                    let aimBtn = volumeTrigger.swapButtons ? "Volume Up" : "Volume Down"
-                    let fineBtn = volumeTrigger.swapButtons ? "Volume Down" : "Volume Up"
-                    Text("Hold \(aimBtn) to aim (leaves thumb free to tap-click). Hold \(fineBtn) for \(Int((motion.precisionScale * 100).rounded()))% precision aim. Runs an idle camera session (green dot visible) so iOS reports button holds without changing system volume.")
-                }
-
-                Section {
                     VStack(alignment: .leading) {
                         HStack {
                             Text("Sensitivity")
@@ -813,6 +790,28 @@ struct ContentView: View {
                     Text("1€ smoothing removes slow hand tremor without adding lag on fast sweeps. For best precision on Mac/Windows, disable OS pointer acceleration (e.g., LinearMouse on macOS).")
                 }
 
+                Section {
+                    Toggle("True OLED Black Background", isOn: $oledBlack)
+                    Toggle("Auto-Dim When Idle", isOn: $autoDimEnabled)
+
+                    if autoDimEnabled {
+                        VStack(alignment: .leading) {
+                            HStack {
+                                Text("Dim After")
+                                Spacer()
+                                Text("\(Int(autoDimDelay)) s")
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                            Slider(value: $autoDimDelay, in: 10...60, step: 5)
+                        }
+                    }
+                } header: {
+                    Text("Battery Saver (OLED)")
+                } footer: {
+                    Text("True #000000 black turns off unused OLED pixels. Auto-Dim lowers display brightness while idle and snaps right back the instant you touch the screen.")
+                }
+
                 Section("Scroll Rail Tuning") {
                     VStack(alignment: .leading) {
                         HStack {
@@ -867,7 +866,101 @@ struct ContentView: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .volumeButtonCaptureTrigger(controller: volumeTrigger)
+    }
+}
+
+
+// MARK: - OLED Idle Auto-Dim Battery Saver (Zero-Interference Touch Activity Monitor)
+
+@MainActor
+private final class IdleDimController: ObservableObject {
+    @Published private(set) var isDimmed = false
+
+    private var enabled = false
+    private var delay: TimeInterval = 20.0
+    private var idleTimer: Timer?
+    private var savedBrightness: CGFloat?
+
+    func configure(enabled: Bool, delay: TimeInterval) {
+        self.enabled = enabled
+        self.delay = max(5.0, delay)
+
+        if !enabled {
+            restoreBrightnessImmediately()
+            return
+        }
+
+        if !isDimmed {
+            scheduleIdleTimer()
+        }
+    }
+
+    func registerActivity() {
+        guard enabled else { return }
+        if isDimmed {
+            restoreBrightnessImmediately()
+        }
+        scheduleIdleTimer()
+    }
+
+    func restoreBrightnessImmediately() {
+        idleTimer?.invalidate()
+        idleTimer = nil
+
+        if let saved = savedBrightness {
+            UIScreen.main.brightness = saved
+            savedBrightness = nil
+        }
+        if isDimmed {
+            isDimmed = false
+        }
+    }
+
+    private func scheduleIdleTimer() {
+        idleTimer?.invalidate()
+        idleTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                self?.engageDim()
+            }
+        }
+    }
+
+    private func engageDim() {
+        guard enabled, !isDimmed else { return }
+        let current = UIScreen.main.brightness
+        savedBrightness = current
+        UIScreen.main.brightness = min(current, 0.04)
+        isDimmed = true
+    }
+
+    deinit {
+        idleTimer?.invalidate()
+    }
+}
+
+private struct TouchActivityPassthroughView: UIViewRepresentable {
+    let onTouch: () -> Void
+
+    func makeUIView(context: Context) -> PassthroughDetectorUIView {
+        let view = PassthroughDetectorUIView()
+        view.backgroundColor = .clear
+        view.onTouch = onTouch
+        return view
+    }
+
+    func updateUIView(_ uiView: PassthroughDetectorUIView, context: Context) {
+        uiView.onTouch = onTouch
+    }
+
+    final class PassthroughDetectorUIView: UIView {
+        var onTouch: (() -> Void)?
+
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            if event?.type == .touches {
+                onTouch?()
+            }
+            return nil
+        }
     }
 }
 
